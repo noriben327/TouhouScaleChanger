@@ -17,6 +17,27 @@ internal static class Program
 
         try
         {
+            if (new GameProfile().MaxFps != null) throw new Exception("FPS limit must default to off.");
+            if (args.Contains("--fps", StringComparer.Ordinal))
+            {
+                using var driver = new Interop.NvidiaFrameLimiter();
+                foreach (var exe in new[] { $"tsc-{Guid.NewGuid():N}.exe", "th14.exe" })
+                {
+                    var backup = driver.SetLimit(exe, 60, null, null);
+                    if (backup is null || driver.SetLimit(exe, 120, 60, backup) != backup)
+                        throw new Exception("FPS backup changed on edit.");
+                    driver.SetLimit(exe, null, 120, backup);
+                    Console.WriteLine($"{exe}: 60 -> 120 -> restore passed (uncommitted).");
+                }
+                var legacy = System.Text.Json.JsonSerializer.Deserialize<GameProfile>(
+                    """{"ForceVSync":true,"PreviousVSync":{"ProfileName":"TouhouScaleChanger - th14.exe","UserValue":null,"CreatedProfile":true}}""")!;
+                if (!legacy.LegacyVSync || legacy.PreviousVSync == null) throw new Exception("Legacy load failed.");
+                driver.RestoreLegacyVSync("th14.exe", legacy.PreviousVSync);
+                var migrated = driver.SetLimit("th14.exe", 60, null, null);
+                driver.SetLimit("th14.exe", null, 60, migrated);
+                Console.WriteLine("Legacy migration passed (uncommitted).");
+                return 0;
+            }
             VerifyDefaultPresets();
             VerifyStartupDefaultsAndCommand();
             VerifyResizeKeepsPositionWhenRequested();

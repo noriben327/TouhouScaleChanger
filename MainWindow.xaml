@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TouhouScaleChanger"
         Icon="Assets/TouhouScaleChanger.ico"
-        Width="930" Height="680" MinWidth="820" MinHeight="600"
+        Width="930" Height="720" MinWidth="820" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource PageBrush}"
         FontFamily="Segoe UI"
@@ -71,7 +71,8 @@
                     </Grid>
 
                     <Border Grid.Column="2" Padding="22" Background="#F8F9FC" CornerRadius="8">
-                        <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                          <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
@@ -122,6 +123,15 @@
                             <StackPanel Grid.Row="4" Margin="130,16,0,0">
                                 <CheckBox x:Name="DpadMappingCheckBox" Content="Xboxコントローラーの十字キーをカーソルキーへ変換" IsChecked="True" />
                                 <CheckBox x:Name="ProfileEnabledCheckBox" Content="ゲーム起動時に自動適用" IsChecked="True" Margin="0,10,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <CheckBox x:Name="LimitFpsCheckBox" Content="最大FPSを制限（NVIDIA）"
+                                              ToolTipService.ShowOnDisabled="True"
+                                              ToolTip="保存時に同名のEXEすべてに適用します。アプリ終了後も有効です。解除するにはチェックを外して保存してください。" />
+                                    <TextBox x:Name="MaxFpsTextBox" Width="64" Margin="8,0" Text="60"
+                                             AutomationProperties.Name="最大FPS" ToolTip="20～1000の整数"
+                                             IsEnabled="{Binding IsChecked, ElementName=LimitFpsCheckBox}" />
+                                    <TextBlock Text="fps" VerticalAlignment="Center" />
+                                </StackPanel>
                             </StackPanel>
 
                             <Border Grid.Row="5" Margin="0,16,0,0" Padding="12,9" Background="#EAF0FF" CornerRadius="6"
@@ -133,9 +143,10 @@
                                 </TextBlock>
                             </Border>
 
-                            <Button Grid.Row="6" Content="プロファイルを保存" HorizontalAlignment="Right"
+                            <Button Grid.Row="6" Margin="0,12,0,0" Content="プロファイルを保存" HorizontalAlignment="Right"
                                     MinWidth="170" Click="SaveProfileButton_OnClick" />
-                        </Grid>
+                          </Grid>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
             </TabItem>
