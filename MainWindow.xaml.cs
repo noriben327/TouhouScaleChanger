@@ -67,6 +67,9 @@ public partial class MainWindow : Window
         };
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
 
+        LimitFpsCheckBox.IsEnabled = NvidiaFrameLimiter.Available;
+        if (!NvidiaFrameLimiter.Available)
+            LimitFpsCheckBox.ToolTip = "対応するNVIDIA GPUとドライバーが必要です。";
         RefreshProfiles();
         RefreshSizePresets();
         StartWithWindowsCheckBox.IsChecked = _settings.StartWithWindows;
@@ -124,6 +127,8 @@ public partial class MainWindow : Window
         ProfileSizeComboBox.SelectedItem = _settings.SizePresets.FirstOrDefault(item => item.Id == profile.SizePresetId);
         DpadMappingCheckBox.IsChecked = profile.DpadMappingEnabled;
         ProfileEnabledCheckBox.IsChecked = profile.IsEnabled;
+        LimitFpsCheckBox.IsChecked = profile.MaxFps.HasValue && NvidiaFrameLimiter.Available;
+        MaxFpsTextBox.Text = (profile.MaxFps ?? 60).ToString();
     }
 
     private void NewProfileButton_OnClick(object sender, RoutedEventArgs e)
@@ -134,6 +139,8 @@ public partial class MainWindow : Window
         ExecutablePathTextBox.Clear();
         DpadMappingCheckBox.IsChecked = true;
         ProfileEnabledCheckBox.IsChecked = true;
+        LimitFpsCheckBox.IsChecked = false;
+        MaxFpsTextBox.Text = "60";
         ProfileSizeComboBox.SelectedItem = _settings.SizePresets.FirstOrDefault(item => item.Width == 1600 && item.Height == 1200);
         GameNameTextBox.Focus();
     }
@@ -200,23 +207,81 @@ public partial class MainWindow : Window
             return;
         }
 
-        var profile = _settings.GameProfiles.FirstOrDefault(item => item.Id == _editingProfileId);
-        if (profile is null)
-        {
-            profile = new GameProfile();
-            _settings.GameProfiles.Add(profile);
-        }
+        var previous = _settings.GameProfiles.FirstOrDefault(item => item.Id == _editingProfileId);
+        var profile = new GameProfile { Id = previous?.Id ?? Guid.NewGuid() };
         profile.GameName = gameName;
         profile.ExecutablePath = executablePath;
         profile.ProcessName = processName;
         profile.SizePresetId = sizePreset.Id;
         profile.DpadMappingEnabled = DpadMappingCheckBox.IsChecked == true;
         profile.IsEnabled = ProfileEnabledCheckBox.IsChecked == true;
+        if (LimitFpsCheckBox.IsChecked == true)
+        {
+            if (!uint.TryParse(MaxFpsTextBox.Text, out var fps) || fps is < 20 or > 1000)
+            {
+                WpfMessageBox.Show(this, "最大FPSは20～1000の整数で指定してください。", "TouhouScaleChanger");
+                MaxFpsTextBox.Focus();
+                return;
+            }
+            profile.MaxFps = fps;
+        }
+        if (!TrySaveProfile(previous, profile)) return;
         _editingProfileId = profile.Id;
-        SaveSettings();
         RefreshProfiles(profile.Id);
         _runtime.ReloadProfiles();
-        FooterStatusText.Text = $"{profile.GameName} を保存しました";
+        FooterStatusText.Text = $"{profile.GameName} を保存しました" +
+            (profile.MaxFps != previous?.MaxFps || previous?.LegacyVSync == true ? "（ゲームを再起動してください）" : "");
+    }
+
+    private bool TrySaveProfile(GameProfile? previous, GameProfile? next)
+    {
+        var original = _settings.GameProfiles;
+        try
+        {
+            var sameExe = string.Equals(previous?.ProcessName, next?.ProcessName, StringComparison.OrdinalIgnoreCase);
+            var hasOverride = previous?.MaxFps != null || previous?.LegacyVSync == true;
+            var keepBackup = !NvidiaFrameLimiter.Available && sameExe && hasOverride;
+            using var driver = !keepBackup && (hasOverride || next?.MaxFps != null)
+                ? new NvidiaFrameLimiter() : null;
+            if (keepBackup)
+            {
+                next!.MaxFps = previous!.MaxFps;
+                next.PreviousFrameLimit = previous.PreviousFrameLimit;
+                next.LegacyVSync = previous.LegacyVSync;
+                next.PreviousVSync = previous.PreviousVSync;
+            }
+            else if (driver != null)
+            {
+                if (previous?.LegacyVSync == true && previous.PreviousVSync != null)
+                    driver.RestoreLegacyVSync(previous.ExecutablePath, previous.PreviousVSync);
+                if (previous?.MaxFps != null && (!sameExe || next?.MaxFps == null))
+                    driver.SetLimit(previous.ExecutablePath, null, previous.MaxFps, previous.PreviousFrameLimit);
+                if (next?.MaxFps != null)
+                    next.PreviousFrameLimit = driver.SetLimit(next.ExecutablePath, next.MaxFps,
+                        sameExe ? previous?.MaxFps : null, sameExe ? previous?.PreviousFrameLimit : null);
+            }
+
+            var updated = new List<GameProfile>(original);
+            if (previous != null) updated.Remove(previous);
+            if (next != null) updated.Add(next);
+            _settings.GameProfiles = updated;
+            _settingsService.Save(_settings);
+            try { driver?.Commit(); }
+            catch
+            {
+                _settings.GameProfiles = original;
+                _settingsService.Save(_settings);
+                throw;
+            }
+            return true;
+        }
+        catch (Exception error)
+        {
+            _settings.GameProfiles = original;
+            AppLog.Error("プロファイルの保存に失敗しました。", error);
+            WpfMessageBox.Show(this, error.Message, "TouhouScaleChanger", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
     }
 
     private void DeleteProfileButton_OnClick(object sender, RoutedEventArgs e)
@@ -224,8 +289,7 @@ public partial class MainWindow : Window
         if (ProfileListBox.SelectedItem is not GameProfile profile) return;
         if (WpfMessageBox.Show(this, $"「{profile.GameName}」を削除しますか？", "TouhouScaleChanger",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        _settings.GameProfiles.Remove(profile);
-        SaveSettings();
+        if (!TrySaveProfile(profile, null)) return;
         NewProfileButton_OnClick(sender, e);
         RefreshProfiles();
         _runtime.ReloadProfiles();
