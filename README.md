@@ -8,9 +8,7 @@
 
 - [TouhouScaleChanger v0.6.0 / Windows x64 zip](https://github.com/noriben327/TouhouScaleChanger/releases/download/v0.6.0/TouhouScaleChanger-v0.6.0-win-x64.zip)
 
-zipを展開して、単体実行ファイルの `TouhouScaleChanger.exe` を起動してください。
-
-更新時はアプリを終了し、設定ファイルを残したまま `TouhouScaleChanger.exe` を差し替えてください。
+zipを展開して、`TouhouScaleChanger.exe` を起動してください。
 
 ## できること
 
@@ -39,10 +37,10 @@ zipを展開して、単体実行ファイルの `TouhouScaleChanger.exe` を起
 
 ## ライセンス
 
-ソースコードはMIT Licenseで公開しています。
+MIT License
 
 このリポジトリ内の東方Projectゲーム画面を含むスクリーンショットは、動作例を示すためのものであり、MIT Licenseの対象外です。
-東方Projectおよび各作品の権利は、それぞれの権利者に帰属します。
+
 TouhouScaleChangerは東方Project公式ツールではありません。
 
 ## 製作
